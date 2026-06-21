@@ -122,5 +122,163 @@ class TestInterpreter(unittest.TestCase):
         worker = MacroScriptWorker(script)
         worker.run()  # 무한루프에 빠지지 않고 break로 즉시 끝나는지 확인
 
+    def test_interpreter_find_with_region(self):
+        from macro.gui.inspector_window import MacroScriptWorker, save_regions
+        from unittest.mock import patch
+        
+        # Mock 탐색 영역 등록
+        regions = {"test_reg": [100, 200, 300, 400]}
+        save_regions(regions)
+        
+        script = (
+            "pos = find(test_temp, test_reg)\n"
+        )
+        worker = MacroScriptWorker(script)
+        
+        from macro.image import MatchResult
+        with patch('os.path.exists') as mock_exists, \
+             patch('macro.gui.inspector_window.find_image') as mock_find_image:
+            # templates/test_temp.png 및 regions.json 존재 여부를 True로 모킹
+            mock_exists.side_effect = lambda path: True if ("test_temp.png" in path or "regions.json" in path) else False
+            mock_find_image.return_value = MatchResult(150, 250, 10, 10, 0.95)
+            
+            worker.execute_line("pos = find(test_temp, test_reg)")
+            
+            # find_image가 지정한 영역 coords와 함께 제대로 호출되었는지 검정
+            mock_find_image.assert_called_with(
+                os.path.join("templates", "test_temp.png"),
+                region=(100, 200, 300, 400),
+                threshold=0.85
+            )
+            
+            self.assertIn('pos', worker.variables)
+            self.assertEqual(worker.variables['pos'].x, 150)
+            self.assertEqual(worker.variables['pos'].y, 250)
+
+    def test_interpreter_key_command(self):
+        from macro.gui.inspector_window import MacroScriptWorker
+        from unittest.mock import patch
+        
+        script = 'key("hello world")\n'
+        worker = MacroScriptWorker(script)
+        
+        with patch('macro.action.type_text') as mock_type_text, \
+             patch('macro.action.paste_text') as mock_paste_text:
+            worker.execute_line('key("hello world")')
+            mock_type_text.assert_called_once_with("hello world")
+            mock_paste_text.assert_not_called()
+
+    def test_interpreter_key_command_korean(self):
+        from macro.gui.inspector_window import MacroScriptWorker
+        from unittest.mock import patch
+        
+        script = 'key("안녕하세요")\n'
+        worker = MacroScriptWorker(script)
+        
+        with patch('macro.action.type_text') as mock_type_text, \
+             patch('macro.action.paste_text') as mock_paste_text:
+            worker.execute_line('key("안녕하세요")')
+            mock_paste_text.assert_called_once_with("안녕하세요")
+            mock_type_text.assert_not_called()
+
+    def test_interpreter_if_exists_true(self):
+        from macro.gui.inspector_window import MacroScriptWorker
+        from macro.image import MatchResult
+        
+        script = (
+            "if exists(test_temp):\n"
+            "    pos = find(test_temp)\n"
+        )
+        worker = MacroScriptWorker(script)
+        
+        with patch('os.path.exists') as mock_exists, \
+             patch('macro.gui.inspector_window.image_exists') as mock_image_exists, \
+             patch('macro.gui.inspector_window.find_image') as mock_find_image:
+            mock_exists.side_effect = lambda path: True if "test_temp.png" in path else False
+            mock_image_exists.return_value = True
+            mock_find_image.return_value = MatchResult(100, 200, 10, 10, 0.95)
+            
+            worker.run()
+            
+            mock_image_exists.assert_called_once()
+            mock_find_image.assert_called_once()
+            self.assertIn('pos', worker.variables)
+            self.assertEqual(worker.variables['pos'].x, 100)
+
+    def test_interpreter_if_exists_false(self):
+        from macro.gui.inspector_window import MacroScriptWorker
+        
+        script = (
+            "if exists(test_temp):\n"
+            "    pos = find(test_temp)\n"
+        )
+        worker = MacroScriptWorker(script)
+        
+        with patch('os.path.exists') as mock_exists, \
+             patch('macro.gui.inspector_window.image_exists') as mock_image_exists, \
+             patch('macro.gui.inspector_window.find_image') as mock_find_image:
+            mock_exists.side_effect = lambda path: True if "test_temp.png" in path else False
+            mock_image_exists.return_value = False
+            
+            worker.run()
+            
+            mock_image_exists.assert_called_once()
+            mock_find_image.assert_not_called()
+            self.assertNotIn('pos', worker.variables)
+
+    def test_interpreter_mouse_double_click_pos(self):
+        from macro.gui.inspector_window import MacroScriptWorker
+        from macro.image import MatchResult
+        
+        script = "double_click(pos)\n"
+        worker = MacroScriptWorker(script)
+        worker.variables['pos'] = MatchResult(100, 200, 10, 10, 0.95)
+        
+        with patch('macro.action.double_click') as mock_double_click:
+            worker.execute_line("double_click(pos)")
+            mock_double_click.assert_called_once_with(105, 205)
+
+    def test_interpreter_mouse_double_click_coords(self):
+        from macro.gui.inspector_window import MacroScriptWorker
+        
+        script = "double_click(150, 250)\n"
+        worker = MacroScriptWorker(script)
+        
+        with patch('macro.action.double_click') as mock_double_click:
+            worker.execute_line("double_click(150, 250)")
+            mock_double_click.assert_called_once_with(150, 250)
+
+    def test_interpreter_mouse_right_click_pos(self):
+        from macro.gui.inspector_window import MacroScriptWorker
+        from macro.image import MatchResult
+        
+        script = "right_click(pos)\n"
+        worker = MacroScriptWorker(script)
+        worker.variables['pos'] = MatchResult(300, 400, 20, 20, 0.95)
+        
+        with patch('macro.action.right_click') as mock_right_click:
+            worker.execute_line("right_click(pos)")
+            mock_right_click.assert_called_once_with(310, 410)
+
+    def test_interpreter_mouse_right_click_coords(self):
+        from macro.gui.inspector_window import MacroScriptWorker
+        
+        script = "right_click(350, 450)\n"
+        worker = MacroScriptWorker(script)
+        
+        with patch('macro.action.right_click') as mock_right_click:
+            worker.execute_line("right_click(350, 450)")
+            mock_right_click.assert_called_once_with(350, 450)
+
+    def test_interpreter_mouse_scroll(self):
+        from macro.gui.inspector_window import MacroScriptWorker
+        
+        script = "scroll(-150)\n"
+        worker = MacroScriptWorker(script)
+        
+        with patch('macro.action.scroll') as mock_scroll:
+            worker.execute_line("scroll(-150)")
+            mock_scroll.assert_called_once_with(-150)
+
 if __name__ == "__main__":
     unittest.main()

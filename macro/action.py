@@ -72,3 +72,9 @@ def wait(sec: float):
     sec초 동안 대기합니다.
     """
     time.sleep(sec)
+
+def scroll(clicks: int):
+    """
+    마우스 휠을 스크롤합니다. clicks가 양수이면 위로, 음수이면 아래로 스크롤합니다.
+    """
+    pyautogui.scroll(clicks)

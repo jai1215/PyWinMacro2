@@ -1,4 +1,5 @@
 import os
+import json
 from PySide6.QtWidgets import QPlainTextEdit, QWidget
 from PySide6.QtCore import Qt, QRect, QSize, QRegularExpression
 from PySide6.QtGui import QPainter, QColor, QFont, QSyntaxHighlighter, QTextCharFormat
@@ -40,7 +41,7 @@ class MacroSyntaxHighlighter(QSyntaxHighlighter):
         keyword_format = QTextCharFormat()
         keyword_format.setForeground(QColor("#569CD6"))
         keyword_format.setFontWeight(QFont.Weight.Bold)
-        keywords = ["find", "click", "sleep", "for", "in", "while", "True", "break"]
+        keywords = ["find", "click", "double_click", "right_click", "scroll", "sleep", "key", "for", "in", "while", "True", "break", "if", "exists"]
         for word in keywords:
             pattern = QRegularExpression(rf"\b{word}\b")
             self.highlighting_rules.append((pattern, keyword_format))
@@ -59,29 +60,51 @@ class MacroSyntaxHighlighter(QSyntaxHighlighter):
                 match = iterator.next()
                 self.setFormat(match.capturedStart(), match.capturedLength(), format)
 
-        # 4. find(템플릿명) 내부의 변수 실시간 파일 매칭 하이라이트 (추가 요건: 존재 여부에 따른 빨간색 분류)
-        find_expr = QRegularExpression(r"find\(\s*(\w+)\s*\)")
+        # 4. (find|exists)(템플릿명, [영역명]) 내부의 변수 실시간 매칭 하이라이트 (추가 요건: 존재 여부에 따른 빨간색/파란색 분류)
+        find_expr = QRegularExpression(r"(?:find|exists)\(\s*(\w+)\s*(?:,\s*(\w+)\s*)?\)")
         iterator = find_expr.globalMatch(text)
+        
+        # regions.json 파일이 있으면 읽어서 사용
+        regions_dict = {}
+        regions_path = os.path.join("templates", "regions.json")
+        if os.path.exists(regions_path):
+            try:
+                with open(regions_path, "r", encoding="utf-8") as f:
+                    regions_dict = json.load(f)
+            except Exception:
+                pass
+
         while iterator.hasNext():
             match = iterator.next()
-            start = match.capturedStart(1)
-            length = match.capturedLength(1)
+            # 템플릿명 하이라이트
+            start_t = match.capturedStart(1)
+            length_t = match.capturedLength(1)
             temp_name = match.captured(1)
 
             temp_format = QTextCharFormat()
-            # templates/ 디렉토리에 템플릿 파일이 실재하는지 검사
             template_path = os.path.join("templates", f"{temp_name}.png")
-            
             if os.path.exists(template_path):
-                # 파일 존재 시: 쨍한 초록/빨간색 계열 매칭 성공 시각화 (사용자 요구: 빨간색)
-                temp_format.setForeground(QColor("#F44336"))  # Bright Red
+                temp_format.setForeground(QColor("#F44336"))  # Bold Red
                 temp_format.setFontWeight(QFont.Weight.Bold)
             else:
-                # 파일 미존재 시: 경고 주황색 계열 이탤릭 표출 (실시간 파일 체크 기능)
                 temp_format.setForeground(QColor("#D19A66"))  # Light Orange / Warn
                 temp_format.setFontItalic(True)
-
-            self.setFormat(start, length, temp_format)
+            self.setFormat(start_t, length_t, temp_format)
+            
+            # 영역명 하이라이트
+            if match.capturedLength(2) > 0:
+                start_r = match.capturedStart(2)
+                length_r = match.capturedLength(2)
+                region_name = match.captured(2)
+                
+                region_format = QTextCharFormat()
+                if region_name in regions_dict:
+                    region_format.setForeground(QColor("#569CD6"))  # Bold Blue
+                    region_format.setFontWeight(QFont.Weight.Bold)
+                else:
+                    region_format.setForeground(QColor("#D19A66"))  # Light Orange / Warn
+                    region_format.setFontItalic(True)
+                self.setFormat(start_r, length_r, region_format)
 
 
 class CodeEditor(QPlainTextEdit):

@@ -4,15 +4,11 @@ import cv2
 
 def screenshot() -> np.ndarray:
     """
-    전체 화면(기본 모니터)을 캡처하여 OpenCV BGR ndarray 형식으로 반환합니다.
+    전체 가상 화면(연결된 모든 모니터)을 캡처하여 OpenCV BGR ndarray 형식으로 반환합니다.
     """
     with mss.mss() as sct:
-        # sct.monitors[1] represents the primary monitor
-        # If there is only one monitor, sct.monitors[1] is the primary.
-        # If sct.monitors has only 1 element (which is index 0 - the virtual all-monitors layout),
-        # fallback to index 0.
-        monitor_idx = 1 if len(sct.monitors) > 1 else 0
-        monitor = sct.monitors[monitor_idx]
+        # sct.monitors[0] represents the virtual monitor (all monitors combined)
+        monitor = sct.monitors[0]
         sct_img = sct.grab(monitor)
         
         # Convert to numpy array (BGRA)
